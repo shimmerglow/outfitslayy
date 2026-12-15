@@ -134,11 +134,11 @@ async function avatarCut(src) {
   const cv = document.createElement('canvas'); const ed = new Editor(cv, src, alpha);
   sh = openSheet(`<div class="sh-head"><h2 id="sheet-title" tabindex="-1">Your avatar</h2><button class="icon-btn" data-a="x" aria-label="Close">${icon('close')}</button></div>
     <div class="sh-body"><div class="cut checker" id="acut"></div>
-      <div class="seg" role="group" aria-label="Brush"><button data-m="erase" aria-pressed="true">Erase</button><button data-m="restore" aria-pressed="false">Restore</button></div>
+      <div class="seg" role="group" aria-label="Brush"><button data-m="erase" aria-pressed="true">Erase</button><button data-m="restore" aria-pressed="false">Restore</button><button data-m="move" aria-pressed="false">Move</button></div>
       <div class="row"><button class="btn ghost sm" data-a="undo">${icon('undo')}Undo</button><button class="btn ghost sm" data-a="retake">${icon('camera')}Retake</button></div>
-      <p class="muted small">Tidy any leftover background with your finger. Nothing here is uploaded or analysed.</p></div>
+      <p class="muted small">Tidy any leftover background with your finger. Pinch to zoom, drag with two fingers to move. Nothing here is uploaded or analysed.</p></div>
     <div class="sh-foot"><button class="btn" data-a="save">Use as my avatar</button></div>`);
-  $('#acut').append(cv);
+  ed.mount($('#acut'), { paint: true });
   sh.onclick = async e => {
     const m = e.target.closest('[data-m]'); if (m) { ed.mode = m.dataset.m; $$('[data-m]', sh).forEach(b => b.setAttribute('aria-pressed', b === m)); return; }
     const a = e.target.closest('[data-a]'); if (!a) return;

@@ -1,7 +1,7 @@
-import { $, $$, esc, uid, ymd, addDays, monday, dayNo, fmtLong, DOW, toast, fileToCanvas, canvasBlob, dominantColour, loadImg } from './util.js';
+import { $, $$, esc, uid, ymd, addDays, monday, dayNo, fmtLong, DOW, toast, fileToCanvas, canvasBlob, dominantColour, loadImg, hex, unhex, rgb2hsl, hsl2rgb } from './util.js';
 import { icon, TYPES, TYPEN, COLOURS, COLN, COLHEX, MATERIALS, OCCASIONS, SEASONS, DIFFICULTY, SORTS, PROMPTS, nearestColour } from './data.js';
 import { S, load, saveItem, saveBlob, delBlob, deleteItem, img, itemList, markWorn, daysSinceWorn, wornThisWeek, openSheet, closeSheet, sheetOpen, saveProfile } from './state.js';
-import { autoMask, Editor, modelReady } from './cutout.js';
+import { autoMask, Editor, modelReady, cleanCanvas } from './cutout.js';
 import { persist } from './store.js';
 import * as PG from './playground.js';
 import * as DY from './diary.js';
@@ -101,7 +101,7 @@ const meta = it => [TYPEN[it.type], (it.materials || [])[0], it.wornCount ? `wor
 function itemCard(it) {
   return `<button class="item" data-a="open" data-id="${it.id}">
     <span class="pic"><img src="${img(it.img)}" alt="" loading="lazy"></span>
-    <h3>${esc(it.name)}</h3><span class="meta">${esc(meta(it))}</span>
+    <h3>${esc(it.name)}</h3><span class="meta">${it.hex ? `<i class="dotc" style="background:${it.hex}"></i>` : ''}${esc(meta(it))}</span>
     ${it.repair ? `<span class="flag badge">${icon('repair')}Repair</span>` : ''}
     <span class="fav" data-a="fav" data-id="${it.id}" role="button" aria-label="${it.fav ? 'Remove from favourites' : 'Add to favourites'}" aria-pressed="${!!it.fav}">${icon('heart', it.fav ? 'fill="currentColor"' : '')}</span>
   </button>`;
@@ -185,8 +185,8 @@ function openItem(id) {
   const sh = openSheet(`
     <div class="sh-head"><h2 id="sheet-title" tabindex="-1" style="overflow-wrap:anywhere">${esc(it.name)}</h2><button class="icon-btn" data-a="x" aria-label="Close">${icon('close')}</button></div>
     <div class="sh-body">
-      <div class="tile" style="display:grid;place-items:center;min-height:220px"><img src="${img(it.img)}" alt="${esc(it.name)}" style="max-height:42dvh;object-fit:contain"></div>
-      <p class="muted">${esc(TYPEN[it.type])} · ${it.wornCount ? `worn ${it.wornCount}×, last on ${esc(it.lastWorn)}` : 'not worn yet'} · ${esc(DIFFICULTY.find(d => d[0] === (it.difficulty || 1))[1].toLowerCase())} to style</p>
+      <div class="shot"><img src="${img(it.img)}" alt="${esc(it.name)}"></div>
+      <p class="muted">${it.hex ? `<i class="dotc" style="background:${it.hex}"></i>` : ''}${esc(TYPEN[it.type])} · ${it.wornCount ? `worn ${it.wornCount}×, last on ${esc(it.lastWorn)}` : 'not worn yet'} · ${esc(DIFFICULTY.find(d => d[0] === (it.difficulty || 1))[1].toLowerCase())} to style</p>
       ${chips([...(it.colours || []).map(c => COLN[c]), ...(it.materials || []), ...(it.occasions || []), ...(it.seasons || [])])}
       ${it.innerwear ? `<div class="tile"><b>Needs innerwear</b>${it.innerwearNote ? `<p class="muted">${esc(it.innerwearNote)}</p>` : ''}</div>` : ''}
       ${it.repair ? `<div class="tile"><b>Needs repair</b>${it.repairNote ? `<p class="muted">${esc(it.repairNote)}</p>` : ''}</div>` : ''}
@@ -280,9 +280,9 @@ async function cutStep(file) {
   });
   A.alpha = alpha; A.method = method;
   if (!$('#cut')) return; // sheet was closed meanwhile
-  const cv = document.createElement('canvas'); cv.setAttribute('aria-label', 'Cut-out preview'); $('#cut').replaceChildren(cv);
+  const cv = document.createElement('canvas'); cv.setAttribute('aria-label', 'Cut-out preview');
+  A.editor = new Editor(cv, A.src, alpha); A.editor.mount($('#cut'));
   $('#cut').insertAdjacentHTML('beforeend', `<span class="badge">${icon('check')}${method === 'ai' ? 'Background removed' : 'Simple cut-out'}</span>`);
-  A.editor = new Editor(cv, A.src, alpha);
   $('#cutCtl').hidden = false; $('#cutNext').disabled = false;
   $('#cutNote').textContent = method === 'ai'
     ? (A.mode === 'flat' ? 'Check the edges. Touch up if anything is missing or left over.' : 'Worn photos keep your body too. Use Touch up to erase what isn’t the piece.')
@@ -302,13 +302,13 @@ function touchStep(back) {
   const sh = openSheet(`
     <div class="sh-head"><h2 id="sheet-title" tabindex="-1">Touch up</h2><button class="btn sm" data-a="done">Done</button></div>
     <div class="sh-body">
-      <div class="seg" role="group" aria-label="Brush"><button data-m="erase" aria-pressed="${ed.mode === 'erase'}">Erase</button><button data-m="restore" aria-pressed="${ed.mode === 'restore'}">Restore</button></div>
+      <div class="seg" role="group" aria-label="Brush"><button data-m="erase" aria-pressed="${ed.mode === 'erase'}">Erase</button><button data-m="restore" aria-pressed="${ed.mode === 'restore'}">Restore</button><button data-m="move" aria-pressed="${ed.mode === 'move'}">Move</button></div>
       <div class="cut checker" id="tcut"></div>
       <label class="field"><span>Brush size</span><input type="range" min="6" max="90" value="${ed.size}" id="bsize"></label>
-      <div class="row"><button class="btn ghost sm" data-a="undo" id="tUndo">${icon('undo')}Undo</button><button class="btn ghost sm" data-a="auto">${icon('wand')}Auto again</button><button class="btn ghost sm" data-a="compare" aria-pressed="false">${icon('eye')}Compare</button></div>
-      <p class="muted small">Paint with your finger. Erase takes away what shouldn't be there. Restore brings back parts of the piece that went missing.</p>
+      <div class="row"><button class="btn ghost sm" data-a="undo" id="tUndo">${icon('undo')}Undo</button><button class="btn ghost sm" data-a="auto">${icon('wand')}Auto again</button><button class="btn ghost sm" data-a="compare" aria-pressed="false">${icon('eye')}Compare</button><button class="btn ghost sm" data-a="fit">${icon('fit')}Fit</button></div>
+      <p class="muted small">Paint with one finger. Erase takes away what shouldn't be there. Restore brings back parts of the piece that went missing. Pinch with two fingers to zoom in, and drag with two fingers (or pick Move) to get around.</p>
     </div>`);
-  $('#tcut').append(ed.view);
+  ed.mount($('#tcut'), { paint: true });
   const upd = () => { $('#tUndo').disabled = !ed.hist.length; }; ed.onchange = upd; upd();
   $('#bsize').oninput = e => ed.size = +e.target.value;
   sh.onclick = e => {
@@ -317,6 +317,7 @@ function touchStep(back) {
     if (act === 'undo') ed.undo();
     if (act === 'auto') ed.setAlpha(A.alpha);
     if (act === 'compare') { ed.compare = !ed.compare; a.setAttribute('aria-pressed', ed.compare); ed.render(); }
+    if (act === 'fit') ed.resetZoom();
     if (act === 'done') { ed.compare = false; ed.render(); back ? back() : reopenCut(); }
   };
 }
@@ -326,28 +327,42 @@ function reopenCut() {
     <div class="sh-body">${stepsBar(2)}<div class="cut checker" id="cut"></div>
       <div class="row"><button class="btn ghost sm" data-a="touch">${icon('brush')}Touch up</button><button class="btn ghost sm" data-a="retake">${icon('camera')}Retake</button></div></div>
     <div class="sh-foot"><button class="btn" data-a="next" id="cutNext">Next: details</button></div>`);
-  $('#cut').append(A.editor.view);
+  A.editor.mount($('#cut'));
   sh.onclick = e => { const a = e.target.closest('[data-a]'); if (!a) return; ({ x: closeSheet, retake: addPiece, touch: () => touchStep(), next: () => detailsStep({}) })[a.dataset.a]?.(); };
 }
 
 async function detailsStep({ item }) {
   const editing = !!item; let preview, colourGuess = null;
-  if (!editing) { const r = await A.editor.result(); preview = r; const rgb = dominantColour(r); colourGuess = rgb && nearestColour(rgb); }
+  let hexGuess = null;
+  if (!editing) { const r = await A.editor.result(); preview = r; const rgb = dominantColour(r); colourGuess = rgb && nearestColour(rgb); hexGuess = rgb && hex(rgb); }
   const it = item ? { ...item } : {
     id: uid(), name: '', type: 'tops', colours: colourGuess ? [colourGuess] : [], materials: [], occasions: [], seasons: [], difficulty: 1,
-    innerwear: false, innerwearNote: '', repair: false, repairNote: '', notes: '', fav: false, wornLog: [], wornCount: 0, lastWorn: null, mode: A.mode
+    innerwear: false, innerwearNote: '', repair: false, repairNote: '', notes: '', fav: false, wornLog: [], wornCount: 0, lastWorn: null, mode: A.mode, hex: hexGuess
   };
+  let autoFam = it.hex ? nearestColour(unhex(it.hex)) : null;
   let wornFile = null;
   const sets = { colours: new Set(it.colours), materials: new Set(it.materials), occasions: new Set(it.occasions), seasons: new Set(it.seasons) };
   const previewUrl = editing ? img(it.img) : preview.toDataURL('image/png');
   const sh = openSheet(`
     <div class="sh-head"><h2 id="sheet-title" tabindex="-1">${editing ? 'Edit piece' : 'Details'}</h2><button class="icon-btn" data-a="x" aria-label="Close">${icon('close')}</button></div>
     <div class="sh-body">${editing ? '' : stepsBar(3)}
-      <div class="row" style="align-items:center;flex-wrap:nowrap"><div class="tile" style="width:110px;height:110px;padding:10px;display:grid;place-items:center;flex:none"><img src="${previewUrl}" alt="" style="max-height:90px;object-fit:contain"></div>
+      <div class="row" style="align-items:center;flex-wrap:nowrap"><div class="shot" style="width:110px;height:110px;flex:none;margin:0"><img src="${previewUrl}" alt=""></div>
         ${editing && S.blobs[it.orig] ? `<button class="btn ghost sm" data-a="retouch">${icon('brush')}Touch up cut-out</button>` : ''}</div>
       <label class="field"><span>Name</span><input id="dName" value="${esc(it.name)}" maxlength="80" placeholder="e.g. Linen button-up" autocomplete="off"></label>
       <div class="group"><h3>Piece type</h3>${chipGroup('type', TYPES, new Set([it.type]), 'Piece type')}</div>
-      <div class="group"><h3>Colour</h3>${colourGuess ? '<p class="hint">I picked the main colour from the photo. Change it if it’s off.</p>' : ''}${swatchGroup('colours', sets.colours)}</div>
+      <div class="group"><h3>Colour</h3>
+        <div class="picked"><span class="sw" id="hexSw" style="background:${it.hex || 'transparent'}"></span><span><b id="hexT">${it.hex ? esc(it.hex) : 'No exact colour yet'}</b><br><span class="muted small">${it.hex ? 'Picked from the photo' : ''}</span></span>
+          <button class="btn ghost sm" data-a="pick" style="margin-left:auto">${icon('wand')}Pick from photo</button></div>
+        <div class="picker" id="picker" hidden>
+          <p class="small"><b>Tap the piece</b> where the colour looks truest. Then fine-tune below if the light changed it.</p>
+          <div class="pickbox checker" id="pickBox"><canvas id="pickCv"></canvas><span class="ring" id="ring" hidden></span></div>
+          <label class="field"><span>Hue</span><input type="range" class="hue" id="cH" min="0" max="360"></label>
+          <label class="field"><span>Richness</span><input type="range" class="tone" id="cS" min="0" max="100"></label>
+          <label class="field"><span>Light or dark</span><input type="range" class="tone" id="cL" min="0" max="100"></label>
+          <button class="btn sm" data-a="pickdone" style="align-self:flex-start">Done</button>
+        </div>
+        <p class="hint" style="margin-top:0">The filter group is chosen from it. Add more if the piece has several colours.</p>
+        ${swatchGroup('colours', sets.colours).replace('</div>', `<button class="sw wheel" data-a="pick" title="Pick an exact colour" aria-label="Pick an exact colour"></button></div>`)}</div>
       <div class="group"><h3>Material</h3><p class="hint">Pick all that apply.</p>${chipGroup('materials', MATERIALS.map(m => [m, m]), sets.materials, 'Material')}</div>
       <div class="group"><h3>Occasion</h3>${chipGroup('occasions', OCCASIONS.map(m => [m, m]), sets.occasions, 'Occasion')}</div>
       <div class="group"><h3>Season</h3>${chipGroup('seasons', SEASONS.map(m => [m, m]), sets.seasons, 'Season')}</div>
@@ -364,6 +379,43 @@ async function detailsStep({ item }) {
     <div class="sh-foot">${editing ? '' : '<button class="btn ghost" data-a="back">Back</button>'}<button class="btn" data-a="save">Save to wardrobe</button></div>`);
   const tog = (cb, f) => $(cb).onchange = e => $(f).hidden = !e.target.checked;
   tog('#dInner', '#dInnerF'); tog('#dRep', '#dRepF');
+
+  /* exact colour: tap the photo to sample, then fine-tune hue, richness and lightness */
+  const setHex = (h, fromTap) => {
+    it.hex = h; $('#hexSw').style.background = h; $('#hexT').textContent = h;
+    $('#hexT').nextElementSibling.nextElementSibling.textContent = fromTap ? 'Picked from the photo' : 'Fine-tuned by you';
+    const [H, S2, L] = rgb2hsl(unhex(h)); $('#cH').value = H; $('#cS').value = S2; $('#cL').value = L; paintTracks(H, S2, L);
+    const fam = nearestColour(unhex(h));
+    if (fam !== autoFam) { if (autoFam) sets.colours.delete(autoFam); sets.colours.add(fam); autoFam = fam;
+      $$('[data-g=colours]', sh).forEach(b => b.setAttribute('aria-pressed', sets.colours.has(b.dataset.k))); }
+  };
+  const paintTracks = (H, S2, L) => {
+    $('#cS').style.background = `linear-gradient(90deg,hsl(${H} 0% ${L}%),hsl(${H} 100% ${L}%))`;
+    $('#cL').style.background = `linear-gradient(90deg,#000,hsl(${H} ${S2}% 50%),#fff)`;
+  };
+  const fromSliders = () => { const v = ['#cH', '#cS', '#cL'].map(q => +$(q).value); setHex(hex(hsl2rgb(v)), false); };
+  ['#cH', '#cS', '#cL'].forEach(q => $(q).oninput = fromSliders);
+  let pickSrc = null;
+  async function openPicker() {
+    $('#picker').hidden = false;
+    if (!pickSrc) {
+      const cv = $('#pickCv');
+      const src = editing ? await loadImg(img(it.img)) : preview;
+      const s0 = Math.min(1, 900 / Math.max(src.width, src.height)); cv.width = Math.round(src.width * s0); cv.height = Math.round(src.height * s0);
+      cv.getContext('2d', { willReadFrequently: true }).drawImage(src, 0, 0, cv.width, cv.height); pickSrc = cv;
+      cv.onclick = e => {
+        const r = cv.getBoundingClientRect(); const x = Math.round((e.clientX - r.left) * cv.width / r.width), y = Math.round((e.clientY - r.top) * cv.height / r.height);
+        const d = cv.getContext('2d').getImageData(Math.max(0, x - 3), Math.max(0, y - 3), 7, 7).data; let R = 0, G = 0, B = 0, n = 0;
+        for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200) { R += d[i]; G += d[i + 1]; B += d[i + 2]; n++; }
+        if (!n) return toast('Tap on the piece itself');
+        const ring = $('#ring'); const box = $('#pickBox').getBoundingClientRect(); ring.hidden = false;
+        ring.style.left = (e.clientX - box.left) + 'px'; ring.style.top = (e.clientY - box.top) + 'px';
+        setHex(hex([R / n, G / n, B / n]), true);
+      };
+    }
+    const h = it.hex || '#C9CCAE'; const [H, S2, L] = rgb2hsl(unhex(h)); $('#cH').value = H; $('#cS').value = S2; $('#cL').value = L; paintTracks(H, S2, L);
+    $('#picker').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
   sh.onclick = async e => {
     const c = e.target.closest('[data-g]');
     if (c) { const g = c.dataset.g; if (g === 'type') { it.type = c.dataset.k; $$('[data-g=type]', sh).forEach(b => b.setAttribute('aria-pressed', b === c)); } else { sets[g].has(c.dataset.k) ? sets[g].delete(c.dataset.k) : sets[g].add(c.dataset.k); c.setAttribute('aria-pressed', sets[g].has(c.dataset.k)); } return; }
@@ -373,6 +425,8 @@ async function detailsStep({ item }) {
     if (act === 'back') reopenCut();
     if (act === 'worn') { const f = await pickPhoto(); if (f) { wornFile = f; $('#wornState').textContent = 'Photo added'; } }
     if (act === 'retouch') { await retouch(it); }
+    if (act === 'pick') return openPicker();
+    if (act === 'pickdone') { $('#picker').hidden = true; return; }
     if (act === 'save') {
       a.disabled = true;
       it.name = $('#dName').value.trim() || `${COLN[[...sets.colours][0]] || ''} ${TYPEN[it.type].replace(/s$/, '').toLowerCase()}`.trim();
@@ -380,7 +434,7 @@ async function detailsStep({ item }) {
         innerwear: $('#dInner').checked, innerwearNote: $('#dInnerN').value.trim(), repair: $('#dRep').checked, repairNote: $('#dRepN').value.trim(), notes: $('#dNotes').value.trim() });
       try {
         if (!editing) {
-          it.added = Date.now(); it.img = 'img-' + it.id; it.orig = 'orig-' + it.id;
+          it.added = Date.now(); it.cleaned = 1; it.img = 'img-' + it.id; it.orig = 'orig-' + it.id;
           await saveBlob(it.img, await canvasBlob(preview, 'image/png')); await saveBlob(it.orig, A.orig);
         }
         if (wornFile) { const c = await fileToCanvas(wornFile, 1400); await delBlob(it.wornImg); it.wornImg = 'worn-' + it.id; await saveBlob(it.wornImg, await canvasBlob(c, 'image/jpeg', 0.85)); }
@@ -404,6 +458,20 @@ async function retouch(it) {
   });
 }
 
+/* pieces saved before the cleanup step get tidied and cropped once */
+async function fixOldCutouts() {
+  const todo = Object.values(S.items).filter(it => !it.cleaned && S.blobs[it.img]);
+  for (const it of todo) {
+    try {
+      const im = await loadImg(img(it.img)); const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight;
+      c.getContext('2d').drawImage(im, 0, 0);
+      await saveBlob(it.img, await canvasBlob(cleanCanvas(c), 'image/png'));
+    } catch (err) { console.warn('cleanup skipped', err); }
+    it.cleaned = 1; await saveItem(it);
+  }
+  if (todo.length) rerender();
+}
+
 /* ---------- boot ---------- */
 const RENDER = { home: renderHome, wardrobe: renderWardrobe, playground: () => PG.render(), diary: () => DY.render(), settings: () => ST.render() };
 async function boot() {
@@ -413,6 +481,7 @@ async function boot() {
   try { await load(); } catch (err) { console.error(err); toast('Storage isn’t available in this browser mode.'); }
   window.addEventListener('hashchange', route);
   route();
+  fixOldCutouts();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 export const app = { go, params, rerender, addPiece, pickPhoto, sorted, matches, itemCard };

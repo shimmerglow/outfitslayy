@@ -243,3 +243,25 @@ input[type=range]{width:100%;accent-color:var(--kombu);min-height:36px}
 .shutter{width:76px;height:76px;border-radius:50%;background:var(--bone);border:5px solid var(--moss-l)}
 .pill-btn{min-height:44px;padding:0 16px;border-radius:999px;background:var(--moss);color:var(--kombu);font-weight:700;font-size:.85rem}
 .pill-btn[aria-pressed=true]{background:var(--bone)}
+
+/* pictures always sit inside their tile, centred, whatever the photo's size (iOS ignores % heights in grid cells) */
+.item .pic,.tp .pic,.lrow .lp,.look-card .pic,.day .thumb,.shot{position:relative;overflow:hidden;display:block}
+.item .pic img,.tp .pic img,.lrow .lp img,.shot img{position:absolute;left:7%;top:7%;width:86%;height:86%;max-width:none;object-fit:contain}
+.look-card .pic img,.day .thumb img{position:absolute;inset:0;width:100%;height:100%;max-width:none;object-fit:contain}
+.shot{aspect-ratio:1;width:100%;max-height:46dvh;margin:0 auto;border-radius:var(--r-md);background:var(--tile)}
+.cut.zoomable{touch-action:none}
+.cut.zoomable canvas{transform-origin:center center;will-change:transform}
+.zoom-hint{position:absolute;right:12px;bottom:12px;background:rgba(253,251,247,.9);border-radius:999px;padding:4px 10px;font-size:.75rem;font-weight:700;color:var(--kombu);pointer-events:none}
+
+/* colour picker */
+.sw.wheel{background:conic-gradient(red,#ff0,lime,cyan,blue,#f0f,red)}
+.picked{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.picked .sw{flex:none}
+.picker{display:flex;flex-direction:column;gap:14px;padding:16px;border-radius:var(--r-md);background:var(--tile)}
+.pickbox{position:relative;border-radius:var(--r-sm);overflow:hidden;background:#fff;display:grid;place-items:center;touch-action:manipulation}
+.pickbox canvas{max-width:100%;max-height:44dvh;cursor:crosshair}
+.pickbox .ring{position:absolute;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1.5px var(--kombu),0 2px 6px rgba(0,0,0,.3);pointer-events:none}
+.field input.hue,.field input.tone{-webkit-appearance:none;appearance:none;height:16px;min-height:16px;border-radius:9px;border:0;padding:0;margin:10px 0}
+.field input.hue{background:linear-gradient(90deg,red,#ff0,lime,cyan,blue,#f0f,red)}
+.hue::-webkit-slider-thumb,.tone::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;border-radius:50%;background:#fff;border:3px solid var(--kombu)}
+.dotc{display:inline-block;width:12px;height:12px;border-radius:50%;border:1px solid rgba(0,0,0,.15);vertical-align:-1px;margin-right:6px}

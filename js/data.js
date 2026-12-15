@@ -43,7 +43,7 @@ export const COLOURS = [
   ['brown', 'Brown', '#8A5A3B'], ['grey', 'Grey', '#9A9A9A'], ['navy', 'Navy', '#2B3A67'], ['blue', 'Blue', '#7C93C9'],
   ['green', 'Green', '#6E7F48'], ['yellow', 'Yellow', '#E8C84A'], ['orange', 'Orange', '#D98A3D'], ['red', 'Red', '#B23A3A'],
   ['pink', 'Pink', '#F2A3C4'], ['purple', 'Purple', '#9B7FC9'], ['gold', 'Gold', '#C9B27A'], ['silver', 'Silver', '#C8CBD0'],
-  ['multi', 'Print or multi', 'conic-gradient(#B23A3A,#E8C84A,#6E7F48,#7C93C9,#9B7FC9,#B23A3A)']
+  ['multi', 'Print or multi', 'repeating-linear-gradient(45deg,#B23A3A 0 6px,#E8C84A 6px 12px,#7C93C9 12px 18px,#FDFBF7 18px 24px)']
 ];
 export const COLN = Object.fromEntries(COLOURS.map(c => [c[0], c[1]]));
 export const COLHEX = Object.fromEntries(COLOURS.map(c => [c[0], c[2]]));
@@ -53,16 +53,20 @@ export const SEASONS = ['Summer', 'Autumn', 'Winter', 'Spring'];
 export const DIFFICULTY = [[1, 'Easy'], [2, 'Takes thought'], [3, 'Tricky']];
 export const SORTS = [['worn-most', 'Most worn'], ['worn-least', 'Least worn'], ['new', 'Recently added'], ['fav', 'Favourites first'], ['easy', 'Easiest to style'], ['hard', 'Trickiest to style'], ['repair', 'Needs repair first']];
 
-/* nearest named colour for a sampled rgb */
+/* names a sampled rgb the way people would, by hue first, then how light and rich it is */
 export function nearestColour([r, g, b]) {
-  let best = null, bd = 1e9;
-  for (const [k, , hex] of COLOURS) {
-    if (!hex.startsWith('#')) continue;
-    const R = parseInt(hex.slice(1, 3), 16), G = parseInt(hex.slice(3, 5), 16), B = parseInt(hex.slice(5, 7), 16);
-    const d = 2 * (r - R) ** 2 + 4 * (g - G) ** 2 + 3 * (b - B) ** 2;
-    if (d < bd) { bd = d; best = k; }
-  }
-  return best;
+  r /= 255; g /= 255; b /= 255; const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2 * 100; let h = 0, s = 0;
+  if (mx !== mn) { const d = mx - mn; s = (l > 50 ? d / (2 - mx - mn) : d / (mx + mn)) * 100; h = (mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4) * 60; }
+  if (l < 13) return 'black';
+  if (l > 92 && s < 40) return 'white';
+  if (s < 14) return l < 22 ? 'black' : l > 86 ? 'white' : 'grey';
+  if (h < 14 || h >= 345) return l > 72 ? 'pink' : l < 30 && s < 50 ? 'brown' : 'red';
+  if (h < 42) { if (l > 82) return 'cream'; if (l > 62 && s < 65) return 'beige'; if (l < 48 || s < 40) return 'brown'; return 'orange'; }
+  if (h < 66) { if (l > 84) return 'cream'; if (s < 45 && l > 55) return 'beige'; if (l < 38) return 'brown'; if (s < 60 && l < 60) return 'gold'; return 'yellow'; }
+  if (h < 170) return l > 88 ? 'cream' : 'green';
+  if (h < 255) return l < 34 ? 'navy' : 'blue';
+  if (h < 290) return l > 72 ? 'purple' : 'purple';
+  return l > 52 ? 'pink' : 'purple';
 }
 
 /* where a piece lands on the stage the first time: centre x/y and width as % of the stage, and its layer */
