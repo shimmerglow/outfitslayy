@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>OutfitSlayy</title>
+<meta name="description" content="Your wardrobe, playground and outfit diary. Everything stays on your phone.">
+<meta name="theme-color" content="#FDFBF7">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="OutfitSlayy">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="css/app.css">
+<link rel="preload" href="fonts/jakarta-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/playfair-italic-latin.woff2" as="font" type="font/woff2" crossorigin>
+</head>
+<body>
+<main id="main">
+  <section class="view" id="v-home" aria-labelledby="h-home"></section>
+  <section class="view" id="v-wardrobe"></section>
+  <section class="view" id="v-playground"></section>
+  <section class="view" id="v-diary"></section>
+  <section class="view" id="v-settings"></section>
+</main>
+
+<nav class="nav" aria-label="Main" id="nav"></nav>
+
+<div class="scrim" id="scrim"></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<input type="file" id="pick" accept="image/*" hidden>
+<input type="file" id="pickJson" accept="application/json,.json" hidden>
+
+<noscript><p style="padding:24px">OutfitSlayy needs JavaScript turned on.</p></noscript>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
