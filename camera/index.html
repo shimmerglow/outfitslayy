@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Lens</title>
+<meta name="description" content="A camera for photo, video, both orientations at once, and front and back together.">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Lens">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="app">
+  <header id="top">
+    <button class="ic" id="bFlash" aria-label="Flash">⚡︎<span id="flashTxt">Off</span></button>
+    <button class="ic" id="bTimer" aria-label="Timer">◷<span id="timerTxt">Off</span></button>
+    <button class="ic" id="bAspect" aria-label="Aspect ratio"><span id="aspectTxt">4:3</span></button>
+    <button class="ic" id="bGrid" aria-label="Grid">#</button>
+    <div id="hud" aria-live="polite"></div>
+    <button class="ic" id="bSettings" aria-label="Settings">⚙︎</button>
+  </header>
+
+  <main id="stage">
+    <div id="frame">
+      <div class="pane" id="paneA"><video id="v" playsinline muted autoplay></video></div>
+      <div class="pane" id="paneB" hidden><video id="v2" playsinline muted autoplay></video><span id="paneBNote"></span></div>
+      <div id="guides" hidden>
+        <div class="guide" id="gLand"><span>Landscape</span></div>
+        <div class="guide" id="gPort"><span>Portrait</span></div>
+      </div>
+      <div id="gridOv"></div>
+    </div>
+    <div id="count" hidden></div>
+    <div id="flashOv"></div>
+    <div id="recTime" hidden>00:00</div>
+    <div id="banner" hidden></div>
+    <div id="startOv" hidden>
+      <p id="startMsg">Camera access is needed.</p>
+      <button id="bStart">Turn on camera</button>
+    </div>
+  </main>
+
+  <footer id="bottom">
+    <div id="zooms"></div>
+    <div id="modes" role="tablist">
+      <button data-mode="photo" role="tab">Photo</button>
+      <button data-mode="video" role="tab">Video</button>
+      <button data-mode="both" role="tab">Both ways</button>
+      <button data-mode="dual" role="tab">Front + Back</button>
+    </div>
+    <div id="sub" hidden>
+      <button data-sub="photo">Photo</button>
+      <button data-sub="video">Video</button>
+    </div>
+    <div id="controls">
+      <button id="bGallery" aria-label="Gallery"><img id="thumb" alt=""></button>
+      <button id="shutter" aria-label="Capture"><span></span></button>
+      <button class="ic big" id="bFlip" aria-label="Switch camera">⟲</button>
+    </div>
+  </footer>
+</div>
+
+<section id="sheet" class="sheet" hidden aria-label="Settings">
+  <div class="sheetHead"><h2>Settings</h2><button id="bCloseSettings">Done</button></div>
+  <div id="settingsBody"></div>
+</section>
+
+<section id="gallery" class="sheet" hidden aria-label="Gallery">
+  <div class="sheetHead">
+    <button id="bCloseGallery">Close</button>
+    <h2 id="galTitle">Captures</h2>
+    <button id="bSelect">Select</button>
+  </div>
+  <div id="grid"></div>
+  <div id="galBar" hidden>
+    <button id="bShareSel">Save / Share</button>
+    <button id="bDelSel" class="danger">Delete</button>
+  </div>
+</section>
+
+<section id="viewer" class="sheet" hidden aria-label="Viewer">
+  <div class="sheetHead"><button id="bCloseViewer">Back</button><h2 id="viewTitle"></h2><span></span></div>
+  <div id="viewMedia"></div>
+  <div class="viewBar">
+    <button id="bShareOne">Save / Share</button>
+    <button id="bDelOne" class="danger">Delete</button>
+  </div>
+</section>
+
+<div id="toast" role="status" aria-live="polite"></div>
+<noscript><p style="padding:24px;color:#fff">Lens needs JavaScript turned on.</p></noscript>
+<script type="module" src="app.js"></script>
+</body>
+</html>
