@@ -1,6 +1,7 @@
 /* Lens: a web camera tuned for iPhone Safari.
    Everything runs on the phone. Captures are kept in IndexedDB until you save them to Photos via the share sheet. */
 import { db } from './store.js';
+import { stackFrames } from './stack.js';
 
 const $ = s => document.querySelector(s);
 const v = $('#v'), v2 = $('#v2');
@@ -11,6 +12,7 @@ const DEF = {
   photoRes: 'max', videoRes: '4k', fps: 30, aspect: '4:3', format: 'jpeg', quality: 0.95,
   bitrate: 25, codec: 'h264', grid: false, timer: 0, flash: 'off', mirrorFront: true,
   bothLand: '16:9', bothPort: '9:16', bothVideoCap: 1920,
+  native: false, night: 0, keepOriginal: true,
   dualLayout: 'pip', dualMain: 'back', dualSeparate: false, rawAudio: true, useImageCapture: true,
 };
 const S = Object.assign({}, DEF, JSON.parse(localStorage.getItem('lens-settings') || '{}'));
@@ -25,7 +27,7 @@ const st = {
   mode: localStorage.getItem('lens-mode') || 'photo', sub: 'photo',
   facing: 'environment', lens: 'wide', devices: { wide: null, uw: null, front: null },
   stream: null, stream2: null, audio: null, caps: {}, zoom: 1, dz: 1,
-  busy: false, rec: null, dualConcurrent: null, opening: null,
+  busy: false, rec: null, dualConcurrent: null, opening: null, pendingBack: null,
 };
 
 /* ---------- small helpers ---------- */
@@ -117,7 +119,7 @@ async function openDual() {
   const t = main.getVideoTracks()[0];
   const alive = (await framesIn(v, 800)) && t.readyState === 'live' && !t.muted;
   const alive2 = second.getVideoTracks()[0].readyState === 'live' && !second.getVideoTracks()[0].muted;
-  if (alive && alive2) { st.dualConcurrent = true; $('#paneBNote').textContent = ''; $('#banner').hidden = true; return; }
+  if (alive && alive2) { st.dualConcurrent = true; $('#paneBNote').textContent = ''; if (!st.pendingBack) $('#banner').hidden = true; return; }
   st.dualConcurrent = false;
   stopStream(second); st.stream2 = null; v2.srcObject = null;
   if (!alive) { stopStream(main); st.stream = await getStream('wide', isVideoKind()); await attach(v, st.stream); }
@@ -136,6 +138,7 @@ async function framesIn(el, ms) {
 function dualFallbackUI() {
   $('#paneBNote').textContent = 'Front shot is taken right after the back one';
   const b = $('#banner');
+  if (S.native || st.pendingBack) return; // HQ uses the iPhone camera twice, so this limit doesn't apply
   b.innerHTML = '<b>This browser can’t run both cameras at the same time.</b> Photos are taken back first, then front, about a second apart, and combined. Front + Back video needs both at once, so it’s off here.';
   b.hidden = false; setTimeout(() => (b.hidden = true), 7000);
   if (st.sub === 'video') { st.sub = 'photo'; }
@@ -258,6 +261,7 @@ v.addEventListener('resize', () => { layout(); hud(); });
 addEventListener('resize', () => setTimeout(layout, 50));
 
 function hud() {
+  if (S.native) { $('#hud').textContent = 'HQ: the iPhone camera takes the shot, with its own processing'; return; }
   const t = vtrack(); if (!t) return;
   const s = t.getSettings();
   const w = v.videoWidth, h = v.videoHeight;
@@ -280,8 +284,9 @@ async function grabFrame(el, track) {
 }
 function cropTo(src, r, dz, mirror) {
   const R = cropRect(src.width, src.height, r, dz);
+  const k = Math.min(1, Math.sqrt(16e6 / (R.w * R.h))); // iOS refuses canvases over ~16.7 million pixels
   const c = document.createElement('canvas');
-  c.width = Math.round(R.w); c.height = Math.round(R.h);
+  c.width = Math.round(R.w * k); c.height = Math.round(R.h * k);
   const x = c.getContext('2d');
   if (mirror) { x.translate(c.width, 0); x.scale(-1, 1); }
   x.drawImage(src, R.x, R.y, R.w, R.h, 0, 0, c.width, c.height);
@@ -303,13 +308,13 @@ function thumbOf(src) {
   return new Promise(r => c.toBlob(b => { release(c); r(b); }, 'image/jpeg', 0.7));
 }
 async function store(blob, src, tag, group, pre = {}) {
-  const ext = blob.type.includes('png') ? 'png' : blob.type.includes('webp') ? 'webp' : blob.type.includes('jpeg') ? 'jpg' : blob.type.includes('mp4') ? 'mp4' : blob.type.includes('webm') ? 'webm' : 'mov';
+  const ext = pre.ext || (blob.type.includes('png') ? 'png' : blob.type.includes('webp') ? 'webp' : blob.type.includes('jpeg') ? 'jpg' : blob.type.includes('mp4') ? 'mp4' : blob.type.includes('webm') ? 'webm' : 'mov');
   const kind = blob.type.startsWith('video') ? 'video' : 'photo';
   const item = {
     id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()),
     created: Date.now(), kind, tag, group, mime: blob.type, blob,
     name: `${kind === 'video' ? 'VID' : 'IMG'}_${stamp()}${tag ? '_' + tag : ''}.${ext}`,
-    thumb: pre.thumb || await thumbOf(src), w: pre.w ?? (src.width || src.videoWidth), h: pre.h ?? (src.height || src.videoHeight),
+    thumb: pre.thumb || await thumbOf(src), source: pre.source || 'lens', w: pre.w ?? (src.width || src.videoWidth), h: pre.h ?? (src.height || src.videoHeight),
   };
   await db.put(item);
   setThumb(item.thumb);
@@ -332,7 +337,15 @@ function blink() { const o = $('#flashOv'); o.style.background = '#000'; o.class
 
 /* ---------- photo modes ---------- */
 async function takePhoto() {
-  const src = await withFlash(() => grabFrame(v, vtrack()));
+  let src;
+  if (S.night) {
+    const ov = document.createElement('div'); ov.id = 'busy'; $('#stage').append(ov);
+    try {
+      const res = await withFlash(() => stackFrames(v, S.night, (k, n) => (ov.textContent = `Hold still… ${k}/${n}`)));
+      src = res.canvas;
+      if (res.movedShare > 0.25) toast('A lot moved during the shot, so parts use a single frame');
+    } finally { ov.remove(); }
+  } else src = await withFlash(() => grabFrame(v, vtrack()));
   blink();
   const r = S.aspect === 'full' ? src.width / src.height : (src.height > src.width ? 1 / ratio(S.aspect) : ratio(S.aspect));
   const c = cropTo(src, r, st.dz, st.facing === 'user' && S.mirrorFront);
@@ -534,6 +547,7 @@ async function countdown() {
   el.hidden = true;
 }
 $('#shutter').onclick = async () => {
+  if (S.native && !st.rec) return nativeShutter();
   if (st.rec) return stopRec();
   if (st.busy || !st.stream) return;
   st.busy = true; $('#shutter').disabled = true;
@@ -559,12 +573,29 @@ function renderTop() {
   $('#aspectTxt').textContent = S.aspect === 'full' ? 'Full' : S.aspect;
   $('#bAspect').style.visibility = (st.mode === 'photo' || st.mode === 'video') ? '' : 'hidden';
   $('#bGrid').classList.toggle('on', S.grid);
+  $('#bHQ').classList.toggle('on', S.native);
+  $('#nightTxt').textContent = S.night ? S.night + 'f' : 'Off';
+  $('#bNight').classList.toggle('on', !!S.night);
+  $('#bNight').hidden = S.native || st.mode !== 'photo';
+  for (const b of ['#bFlash', '#bTimer']) $(b).hidden = S.native;
+  if (S.native) $('#bAspect').style.visibility = 'hidden';
+  hud();
 }
 $('#bFlash').onclick = async () => {
   const order = hasTorch() ? ['off', 'on', 'torch'] : ['off', 'on'];
   S.flash = order[(order.indexOf(S.flash) + 1) % order.length]; save(); renderTop();
   await torch(S.flash === 'torch');
   if (S.flash === 'on' && !hasTorch() && st.facing !== 'user') toast('This browser doesn’t give web apps the flash. Front “flash” lights the screen instead.', 3500);
+};
+$('#bHQ').onclick = () => {
+  S.native = !S.native; save(); st.pendingBack = null; $('#banner').hidden = true;
+  if (S.native && st.sub === 'video' && (st.mode === 'both' || st.mode === 'dual')) st.sub = 'photo';
+  renderModes();
+  toast(S.native ? 'HQ on: the shutter opens the iPhone camera. Lens then crops or combines the result.' : 'HQ off: Lens’s own live camera', 3200);
+};
+$('#bNight').onclick = () => {
+  S.night = { 0: 8, 8: 16, 16: 0 }[S.night]; save(); renderTop();
+  if (S.night) toast(`Night: stacks ${S.night} frames. Hold still for about ${S.night === 8 ? 1 : 2} seconds.`, 3000);
 };
 $('#bTimer').onclick = () => { S.timer = { 0: 3, 3: 10, 10: 0 }[S.timer]; save(); renderTop(); };
 $('#bGrid').onclick = () => { S.grid = !S.grid; save(); renderTop(); layout(); };
@@ -582,14 +613,14 @@ function renderModes() {
   const sub = $('#sub'); sub.hidden = !(st.mode === 'both' || st.mode === 'dual');
   sub.querySelectorAll('button').forEach(b => {
     b.classList.toggle('on', b.dataset.sub === st.sub);
-    b.disabled = st.mode === 'dual' && b.dataset.sub === 'video' && st.dualConcurrent === false;
+    b.disabled = b.dataset.sub === 'video' && ((st.mode === 'dual' && st.dualConcurrent === false) || S.native);
   });
   $('#shutter').classList.toggle('video', isVideoKind());
   renderTop();
 }
 document.querySelectorAll('#modes button').forEach(b => b.onclick = async () => {
   const prevVid = isVideoKind(), prev = st.mode;
-  st.mode = b.dataset.mode; localStorage.setItem('lens-mode', st.mode);
+  st.mode = b.dataset.mode; localStorage.setItem('lens-mode', st.mode); st.pendingBack = null;
   if (st.mode === 'dual') { st.zoom = 1; st.lens = 'wide'; st.facing = 'environment'; }
   renderModes();
   $('#banner').hidden = true;
@@ -610,6 +641,7 @@ const FIELDS = [
     ['format', 'Format', { jpeg: 'JPEG', png: 'PNG (lossless, large)', webp: 'WebP' }, 'HEIC can’t be written by a web page. Unsupported formats fall back to JPEG.'],
     ['quality', 'JPEG / WebP quality', 'range:0.7:1:0.01'],
     ['mirrorFront', 'Mirror front camera', 'bool'],
+    ['keepOriginal', 'HQ Both ways: also keep the original', 'bool', 'The untouched iPhone photo, alongside the two crops.'],
   ]],
   ['Video', [
     ['videoRes', 'Resolution', { '4k': '4K', '1080': '1080p', '720': '720p', max: 'Maximum' }, '', true],
@@ -684,7 +716,7 @@ async function renderGrid() {
   for (const it of items) {
     const d = document.createElement('button'); d.className = 'it' + (sel.has(it.id) ? ' sel' : '');
     const u = URL.createObjectURL(it.thumb); urls.push(u);
-    d.innerHTML = `<img src="${u}" alt="">${it.tag ? `<span class="tag">${{ landscape: 'LAND', portrait: 'PORT', frontback: 'F+B', back: 'BACK', front: 'FRONT' }[it.tag]}</span>` : ''}${it.kind === 'video' ? '<span class="dur">▶︎</span>' : ''}`;
+    d.innerHTML = `<img src="${u}" alt="">${it.tag ? `<span class="tag">${{ landscape: 'LAND', portrait: 'PORT', frontback: 'F+B', back: 'BACK', front: 'FRONT', original: 'ORIG' }[it.tag]}</span>` : ''}${it.kind === 'video' ? '<span class="dur">▶︎</span>' : ''}`;
     d.onclick = () => {
       if (selecting) { sel.has(it.id) ? sel.delete(it.id) : sel.add(it.id); d.classList.toggle('sel'); $('#galTitle').textContent = `${sel.size} selected`; }
       else openViewer(it);
@@ -735,6 +767,102 @@ async function share(items) {
 async function refreshThumb() {
   const items = (await db.all()).sort((a, b) => b.created - a.created);
   if (items[0]) setThumb(items[0].thumb); else { $('#thumb').removeAttribute('src'); }
+}
+
+/* ---------- HQ: let the iPhone camera take the shot ----------
+   A file input with "capture" opens Apple's own camera, so the photo goes through Apple's processing
+   (Smart HDR, Deep Fusion and so on). Lens then keeps the original and does the cropping or combining. */
+const pick = $('#pickNative');
+function openPicker({ accept, capture, multiple }) {
+  pick.value = ''; pick.accept = accept; pick.multiple = !!multiple;
+  if (capture) pick.setAttribute('capture', capture); else pick.removeAttribute('capture');
+  stopStream(st.stream); stopStream(st.stream2); st.stream = st.stream2 = null; // hand the camera over to iOS
+  pick.click();
+}
+function nativeShutter() {
+  const video = st.mode === 'video';
+  const front = st.mode === 'dual' ? !!st.pendingBack : st.facing === 'user';
+  openPicker({ accept: video ? 'video/*' : 'image/*', capture: front ? 'user' : 'environment' });
+}
+$('#bImport').onclick = () => openPicker({ accept: 'image/*,video/*', multiple: true });
+pick.addEventListener('change', async () => {
+  const files = [...pick.files];
+  try { await handleFiles(files); } catch (e) { console.error(e); toast('Import failed: ' + (e.message || e.name)); }
+  if (!$('#gallery').hidden) renderGrid();
+  openCamera();
+});
+pick.addEventListener('cancel', () => { openCamera(); });
+
+function loadImage(file) {
+  return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('Can’t read that image (this browser may not open HEIC or RAW)')); i.src = URL.createObjectURL(file); });
+}
+async function loadVideoFrame(file) {
+  const el = document.createElement('video'); el.muted = true; el.playsInline = true; el.preload = 'auto'; el.src = URL.createObjectURL(file);
+  await Promise.race([new Promise(r => (el.onloadeddata = r)), sleep(4000)]);
+  try { el.currentTime = 0.1; await Promise.race([new Promise(r => (el.onseeked = r)), sleep(1500)]); } catch {}
+  return el;
+}
+/* Copies an <img> into a canvas, scaled down only if iOS's canvas size limit requires it. */
+function imgCanvas(img) {
+  const w = img.naturalWidth, h = img.naturalHeight, k = Math.min(1, Math.sqrt(16e6 / (w * h)));
+  const c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); return c;
+}
+const extOf = f => (f.name.match(/\.([a-z0-9]+)$/i) || [])[1]?.toLowerCase();
+
+async function keepOriginal(file, el, tag, group) {
+  const w = el.naturalWidth || el.videoWidth || 0, h = el.naturalHeight || el.videoHeight || 0;
+  const thumb = await thumbOf(el).catch(() => new Blob());
+  return store(file, null, tag, group, { thumb, w, h, ext: extOf(file), source: 'iphone' });
+}
+
+async function handleFiles(files) {
+  if (!files.length) return;
+  const images = files.filter(f => f.type.startsWith('image') || /\.(heic|heif|jpe?g|png|dng)$/i.test(f.name));
+  const videos = files.filter(f => f.type.startsWith('video'));
+  const g = stamp();
+  for (const f of videos) { const el = await loadVideoFrame(f); await keepOriginal(f, el, '', g); URL.revokeObjectURL(el.src); }
+
+  if (st.mode === 'dual') {
+    if (st.pendingBack && images[0]) { const back = st.pendingBack; st.pendingBack = null; $('#banner').hidden = true; return combineFiles(back, images[0]); }
+    if (images.length >= 2) return combineFiles(images[0], images[1]);
+    if (images.length === 1) {
+      st.pendingBack = images[0];
+      const b = $('#banner');
+      b.innerHTML = '<b>Back photo done.</b> Now take the front one and Lens will combine them.<button id="bFront">Take front photo</button>';
+      b.hidden = false; $('#bFront').onclick = () => { b.hidden = true; openPicker({ accept: 'image/*', capture: 'user' }); };
+      return;
+    }
+  }
+  for (const f of images) {
+    const img = await loadImage(f);
+    if (st.mode === 'both') {
+      // crop straight from the full image, so each crop keeps as many pixels as iOS allows
+      const L = cropTo(img, ratio(S.bothLand), 1, false), P = cropTo(img, ratio(S.bothPort), 1, false);
+      await store(await encode(L), L, 'landscape', g, { source: 'iphone' });
+      await store(await encode(P), P, 'portrait', g, { source: 'iphone' });
+      if (S.keepOriginal) await keepOriginal(f, img, 'original', g);
+      toast(`From ${img.naturalWidth}×${img.naturalHeight}: landscape ${L.width}×${L.height} + portrait ${P.width}×${P.height}`, 3500);
+      release(L, P);
+    } else {
+      await keepOriginal(f, img, '', g);
+      toast(`Kept the original: ${img.naturalWidth}×${img.naturalHeight}, ${(f.size / 1e6).toFixed(1)} MB`, 3000);
+    }
+    URL.revokeObjectURL(img.src);
+  }
+  if (videos.length) toast(`Kept ${videos.length} video${videos.length > 1 ? 's' : ''} as recorded`);
+}
+
+async function combineFiles(backFile, frontFile) {
+  const [bi, fi] = await Promise.all([loadImage(backFile), loadImage(frontFile)]);
+  const back = imgCanvas(bi); let front = imgCanvas(fi);
+  if (S.mirrorFront) { const m = mirrorCanvas(front); release(front); front = m; }
+  const out = composeDual(back, front, Math.min(4096, Math.max(back.width, back.height)));
+  const g = stamp();
+  await store(await encode(out), out, 'frontback', g, { source: 'iphone' });
+  if (S.dualSeparate) { await keepOriginal(backFile, bi, 'back', g); await keepOriginal(frontFile, fi, 'front', g); }
+  toast(`Combined: ${out.width}×${out.height}`);
+  release(back, front, out); URL.revokeObjectURL(bi.src); URL.revokeObjectURL(fi.src);
 }
 
 /* ---------- lifecycle ---------- */

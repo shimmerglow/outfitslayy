@@ -11,7 +11,12 @@ An installable camera in `/camera/`, separate from OutfitSlayy (its own manifest
 
 **Install**: open `https://<your-pages-domain>/camera/` in Safari, Share, Add to Home Screen. Needs HTTPS.
 
-**Limits on iPhone**: a web page gets the camera's video feed, not Apple's photo pipeline. No 48 MP, ProRAW, Night mode, Deep Fusion, Portrait blur, Cinematic, ProRes, Dolby Vision or location data. Photo resolution is capped at what Safari gives the video feed.
+**Getting past the web camera's limits**
+- **HQ button**: the shutter opens the iPhone's own camera, so the shot gets Apple's processing. Lens keeps the original file untouched, and in Both ways or Front + Back it crops or combines that original. HQ is photo-only for Both ways and Front + Back.
+- **Import** (in the gallery): bring in photos shot in the Camera app, including 48 MP ones, to crop both ways or combine (pick the back photo, then the front one).
+- **Night (☾)**: stacks 8 or 16 live frames, lines them up against hand shake, averages out noise, and lifts dark scenes. Moving things fall back to a single frame to avoid ghosting.
+- iOS won't let a web page make an image larger than about 16.7 million pixels, so crops and combined photos from 48 MP originals come out at up to about 16 MP. The original is kept at full size.
+- Still out of reach for any web app: ProRAW, ProRes, Dolby Vision, Cinematic video, and controlling Apple's camera settings from Lens.
 
 ## Open questions for you
 - What should a "Both ways" pair be for: Stories plus feed (9:16 + 4:5), or YouTube plus Shorts (16:9 + 9:16)? The defaults are a guess.

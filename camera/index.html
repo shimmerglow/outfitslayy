@@ -22,6 +22,8 @@
     <button class="ic" id="bTimer" aria-label="Timer">◷<span id="timerTxt">Off</span></button>
     <button class="ic" id="bAspect" aria-label="Aspect ratio"><span id="aspectTxt">4:3</span></button>
     <button class="ic" id="bGrid" aria-label="Grid">#</button>
+    <button class="ic" id="bNight" aria-label="Night stacking">☾<span id="nightTxt">Off</span></button>
+    <button class="ic" id="bHQ" aria-label="Use the iPhone camera for full processing">HQ</button>
     <div id="hud" aria-live="polite"></div>
     <button class="ic" id="bSettings" aria-label="Settings">⚙︎</button>
   </header>
@@ -75,7 +77,7 @@
   <div class="sheetHead">
     <button id="bCloseGallery">Close</button>
     <h2 id="galTitle">Captures</h2>
-    <button id="bSelect">Select</button>
+    <span class="headBtns"><button id="bImport">Import</button><button id="bSelect">Select</button></span>
   </div>
   <div id="grid"></div>
   <div id="galBar" hidden>
@@ -93,6 +95,7 @@
   </div>
 </section>
 
+<input type="file" id="pickNative" hidden>
 <div id="toast" role="status" aria-live="polite"></div>
 <noscript><p style="padding:24px;color:#fff">Lens needs JavaScript turned on.</p></noscript>
 <script type="module" src="app.js"></script>
